@@ -225,7 +225,7 @@ async function start() {
   controls("busy", "Starting…");
   status("Connecting", "working");
   try {
-    // Call the browser's permission picker directly from the click.
+    // Start audio selection from the click so the browser can ask for permission if needed.
     current.capture = await (source.value === "hidock" ? pickHiDock() : pickMicrophone());
     await connect(current);
     clearCaptions();

@@ -150,8 +150,12 @@ export function mixPcm(body) {
 }
 
 export async function pickHiDock() {
-  if (!navigator.usb) throw new Error("Open this page in Chrome or Edge for HiDock USB access.");
-  const device = await navigator.usb.requestDevice({ filters: FILTERS });
+  const { usb } = navigator;
+  if (!usb) throw new Error("Open this page in Chrome or Edge for HiDock USB access.");
+  const permitted = (await usb.getDevices()).filter(device =>
+    FILTERS.some(({ vendorId, productId }) => device.vendorId === vendorId && device.productId === productId)
+  );
+  const device = permitted.length === 1 ? permitted[0] : await usb.requestDevice({ filters: FILTERS });
   const client = new Jensen(device);
   try {
     const version = await client.open();

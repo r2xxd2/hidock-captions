@@ -38,7 +38,7 @@ The key is saved in macOS Keychain and is reused after a server restart. Use the
 
 1. Connect the H1E by USB and close HiNotes or other apps that use its Jensen interface.
 2. In **Settings**, choose **HiDock H1E · USB**. Click **Start**. If Chrome opens the USB dialog, select the dock. A single connected dock with existing permission is reused automatically. Use a separate Chrome window to keep the captions visible during a call.
-3. New captions appear at the top, with the Russian translation under the English text. The English draft updates while you speak.
+3. New captions appear at the bottom, with the Russian translation under the English text. The English draft updates while you speak.
 4. Click **Stop** before closing the tab so the dock can acknowledge stop and the server can finish the last phrase.
 
 The USB transport follows the community-documented H1E live protocol, including the 6.3.0 stock firmware branch. The app mixes the two live PCM channels. The sources available through the dock depend on its audio routing and operating mode. The default microphone option captures only the selected macOS input.

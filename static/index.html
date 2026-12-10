@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>HiDock Captions</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <script type="module" src="/static/app.js?v=2"></script>
+  <link rel="stylesheet" href="/static/style.css?v=3">
+  <script type="module" src="/static/app.js?v=3"></script>
 </head>
 <body>
   <header class="top">
@@ -58,7 +58,7 @@
     </form>
   </div>
 
-  <main class="workspace" aria-label="Transcript">
+  <main class="workspace" id="workspace" aria-label="Transcript" tabindex="0">
     <p class="error" id="error" role="alert" hidden></p>
     <p class="notice" id="notice" role="status" hidden></p>
     <button type="button" class="quiet sample" id="sample">View sample</button>

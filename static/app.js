@@ -8,6 +8,7 @@ const keyForm = byId("soniox-form");
 const keyInput = byId("soniox-key");
 const deleteKey = byId("delete-key");
 const toggle = byId("toggle");
+const workspace = byId("workspace");
 const captions = byId("captions");
 const sample = byId("sample");
 const copy = byId("copy");
@@ -99,6 +100,13 @@ function showNotice(message = "") {
   byId("notice").hidden = !message;
 }
 
+function followTail(update) {
+  const distance = workspace.scrollHeight - workspace.scrollTop - workspace.clientHeight;
+  const following = distance < 24;
+  update();
+  if (following) workspace.scrollTop = workspace.scrollHeight;
+}
+
 function clearCaptions() {
   pairs.clear();
   draft.textContent = "";
@@ -107,14 +115,16 @@ function clearCaptions() {
   captions.hidden = true;
   sample.hidden = false;
   copy.hidden = true;
-  window.scrollTo(0, 0);
+  workspace.scrollTop = 0;
 }
 
 function showPartial(text) {
-  draft.textContent = text;
-  draft.hidden = !text;
-  captions.hidden = !text && !pairs.size;
-  sample.hidden = !captions.hidden;
+  followTail(() => {
+    draft.textContent = text;
+    draft.hidden = !text;
+    captions.hidden = !text && !pairs.size;
+    sample.hidden = !captions.hidden;
+  });
 }
 
 function addOriginal(id, original, translate = true) {
@@ -130,22 +140,26 @@ function addOriginal(id, original, translate = true) {
   russian.hidden = !translate;
   row.append(english, russian);
   pairs.set(id, { english, russian });
-  draft.after(row);
-  captions.hidden = false;
-  sample.hidden = true;
-  copy.hidden = false;
+  followTail(() => {
+    draft.before(row);
+    captions.hidden = false;
+    sample.hidden = true;
+    copy.hidden = false;
+  });
   byId("announcement").textContent = original;
 }
 
 function addTranslation(id, translated) {
   const pair = pairs.get(id);
   if (!pair) return;
-  if (translated) {
-    delete pair.russian.dataset.state;
-  } else {
-    pair.russian.dataset.state = "failed";
-  }
-  pair.russian.textContent = translated || "Не удалось перевести предложение.";
+  followTail(() => {
+    if (translated) {
+      delete pair.russian.dataset.state;
+    } else {
+      pair.russian.dataset.state = "failed";
+    }
+    pair.russian.textContent = translated || "Не удалось перевести предложение.";
+  });
   if (translated) byId("announcement").textContent = translated;
 }
 

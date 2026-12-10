@@ -1,4 +1,4 @@
-import { pickHiDock } from "./hidock.js";
+import { pickHiDock } from "./hidock.js?v=2";
 import { pickMicrophone } from "./microphone.js";
 
 const byId = id => document.getElementById(id);

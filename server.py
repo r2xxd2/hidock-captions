@@ -37,6 +37,13 @@ class SessionError(Exception):
     pass
 
 
+class RevalidatedStaticFiles(StaticFiles):
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def build_engine():
     macos = platform.mac_ver()[0]
     if platform.machine() != "arm64" or not macos or int(macos.split(".")[0]) < 26:
@@ -70,7 +77,7 @@ async def lifespan(app):
 
 
 async def index(request):
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 def is_local_origin(connection):
@@ -250,7 +257,7 @@ app = Starlette(
         Route("/", index),
         Route("/settings/soniox-key", soniox_key, methods=["GET", "PUT", "DELETE"]),
         WebSocketRoute("/live", captions),
-        Mount("/static", StaticFiles(directory=STATIC)),
+        Mount("/static", RevalidatedStaticFiles(directory=STATIC)),
     ],
     lifespan=lifespan,
 )

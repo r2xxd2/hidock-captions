@@ -1,10 +1,11 @@
-"""Loopback server for live English captions and Apple Translation."""
+"""Loopback server for live English captions and Russian translation."""
 
 import argparse
 import asyncio
 import json
 import logging
 import platform
+import re
 import subprocess
 import tempfile
 from contextlib import asynccontextmanager, suppress
@@ -12,10 +13,14 @@ from pathlib import Path
 
 import uvicorn
 from starlette.applications import Starlette
-from starlette.responses import FileResponse
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
+from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
+
+import soniox
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
@@ -33,7 +38,7 @@ class SessionError(Exception):
 def build_engine():
     macos = platform.mac_ver()[0]
     if platform.machine() != "arm64" or not macos or int(macos.split(".")[0]) < 26:
-        raise SystemExit("HiDock Captions requires Apple Silicon and macOS 26 or later.")
+        raise SessionError("Apple Speech requires Apple Silicon and macOS 26 or later. You can select Soniox in Settings.")
     if ENGINE.is_file() and ENGINE.stat().st_mtime_ns >= ENGINE_SOURCE.stat().st_mtime_ns:
         return
 
@@ -52,13 +57,14 @@ def build_engine():
                 check=True,
             )
         except (OSError, subprocess.CalledProcessError) as error:
-            raise SystemExit("Could not build Apple Speech. Install up-to-date Xcode Command Line Tools (xcode-select --install).") from error
+            raise SessionError("Could not build Apple Speech. Install up-to-date Xcode Command Line Tools (xcode-select --install).") from error
         executable.replace(ENGINE)
 
 
 @asynccontextmanager
 async def lifespan(app):
     app.state.session = asyncio.Lock()
+    app.state.soniox_key = None
     yield
 
 
@@ -66,96 +72,173 @@ async def index(request):
     return FileResponse(STATIC / "index.html")
 
 
+def is_local_origin(connection):
+    return connection.headers.get("origin") in {
+        f"http://{host}:{connection.app.state.port}" for host in ALLOWED_HOSTS
+    }
+
+
+async def soniox_key(request: Request):
+    def reply(body, status_code=200):
+        return JSONResponse(body, status_code=status_code, headers={"Cache-Control": "no-store"})
+
+    state = request.app.state
+    if request.headers.get("host") not in {f"{host}:{state.port}" for host in ALLOWED_HOSTS}:
+        return reply({"message": "Use the local HiDock Captions page."}, 403)
+    if request.method != "GET" and not is_local_origin(request):
+        return reply({"message": "Use the local HiDock Captions page."}, 403)
+    if request.method == "PUT":
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > 512:
+                return reply({"message": "Enter a valid Soniox API key."}, 400)
+            body.extend(chunk)
+        key = bytes(body).strip().decode("ascii", errors="replace")
+        if not re.fullmatch(r"[!-~]+", key):
+            return reply({"message": "Enter a valid Soniox API key."}, 400)
+        state.soniox_key = key
+    elif request.method == "DELETE":
+        state.soniox_key = None
+    return reply({"configured": bool(state.soniox_key)})
+
+
 async def captions(socket: WebSocket):
-    if socket.headers.get("origin") not in {
-        f"http://{host}:{socket.app.state.port}" for host in ALLOWED_HOSTS
-    }:
+    if not is_local_origin(socket):
         await socket.close(code=1008)
         return
 
     await socket.accept()
-    lock = socket.app.state.session
-    if lock.locked():
+    state = socket.app.state
+    if state.session.locked():
         await socket.send_json({"type": "error", "message": "A live session is already open in another tab."})
         await socket.close()
         return
 
-    async with lock:
-        await run_session(socket)
+    async with state.session:
+        try:
+            provider = socket.query_params.get("provider", "apple")
+            if provider == "apple":
+                finished = await run_apple(socket)
+            elif provider == "soniox":
+                if not state.soniox_key:
+                    raise SessionError("Save your Soniox API key in Settings first.")
+                finished = await run_soniox(socket, state.soniox_key)
+            else:
+                raise SessionError("Choose Apple or Soniox in Settings.")
+            if finished:
+                await socket.send_json({"type": "done"})
+                await socket.close()
+        except (OSError, WebSocketDisconnect):
+            pass
+        except Exception as error:
+            if isinstance(error, (SessionError, soniox.SonioxError)):
+                message = str(error)
+                LOG.warning("%s", message)
+            else:
+                # Don't log credentials or raw provider responses, even on a parsing failure.
+                LOG.error("Live session failed (%s)", type(error).__name__)
+                message = "Caption processing failed. See the server output in Terminal."
+            with suppress(OSError, WebSocketDisconnect):
+                await socket.send_json({"type": "error", "message": message})
+                await socket.close(code=1011)
 
 
-async def receive_audio(socket, stdin):
+async def receive_audio(socket, write, finish):
     while True:
         packet = await socket.receive()
         if packet["type"] == "websocket.disconnect":
             return False
-        if packet.get("text") == "stop":
-            stdin.close()
-            return True
-
-        pcm = packet.get("bytes")
-        if not pcm or len(pcm) > MAX_AUDIO_BYTES or len(pcm) % 2:
-            raise SessionError("Invalid audio. Expected 16 kHz mono PCM.")
         try:
-            stdin.write(pcm)
-            await stdin.drain()
-        except (BrokenPipeError, ConnectionResetError):
-            # The helper reports processing errors on stdout.
+            if packet.get("text") == "stop":
+                await finish()
+                return True
+            pcm = packet.get("bytes")
+            if not pcm or len(pcm) > MAX_AUDIO_BYTES or len(pcm) % 2:
+                raise SessionError("Invalid audio. Expected 16 kHz mono PCM.")
+            await write(pcm)
+        except (ConnectionError, ConnectionClosed):
+            # The event reader can still receive a provider error already in flight.
             return True
 
 
-async def forward_events(socket, stdout):
+async def relay(socket, write, finish, events):
+    async def forward():
+        async for event in events:
+            await socket.send_json(event)
+
+    receiver = asyncio.create_task(receive_audio(socket, write, finish))
+    sender = asyncio.create_task(forward())
+    try:
+        done, _ = await asyncio.wait([receiver, sender], return_when=asyncio.FIRST_COMPLETED)
+        if receiver in done and not receiver.result():
+            return False
+        await asyncio.wait_for(sender, timeout=18)
+        return True
+    finally:
+        receiver.cancel()
+        sender.cancel()
+        await asyncio.gather(receiver, sender, return_exceptions=True)
+
+
+async def apple_events(stdout):
     while line := await stdout.readline():
         event = json.loads(line)
         if event["type"] == "error":
             raise SessionError(event["message"])
         if event["type"] == "done":
             return
-        await socket.send_json(event)
+        yield event
     raise SessionError("Apple Speech stopped unexpectedly. See the server output in Terminal.")
 
 
-async def run_session(socket):
-    process = None
-    tasks = []
+async def run_apple(socket):
+    await socket.send_json({"type": "loading", "message": "Starting Apple Speech"})
+    await asyncio.to_thread(build_engine)
+    process = await asyncio.create_subprocess_exec(
+        ENGINE, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+    )
+
+    async def write(pcm):
+        process.stdin.write(pcm)
+        await process.stdin.drain()
+
+    async def finish():
+        process.stdin.close()
+
     try:
-        await socket.send_json({"type": "loading", "message": "Starting Apple Speech"})
-        process = await asyncio.create_subprocess_exec(
-            ENGINE, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-        )
-        receiver = asyncio.create_task(receive_audio(socket, process.stdin))
-        sender = asyncio.create_task(forward_events(socket, process.stdout))
-        tasks = [receiver, sender]
-        finished, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        if receiver in finished and not receiver.result():
-            return
-        await asyncio.wait_for(sender, timeout=20)
-        await asyncio.wait_for(process.wait(), timeout=3)
-        await socket.send_json({"type": "done"})
-        await socket.close()
-    except (OSError, WebSocketDisconnect):
-        pass
-    except Exception as error:
-        LOG.exception("Live session failed")
-        message = str(error) if isinstance(error, SessionError) else "Apple speech processing failed. See the server output in Terminal."
-        with suppress(OSError, WebSocketDisconnect):
-            await socket.send_json({"type": "error", "message": message})
-            await socket.close(code=1011)
+        finished = await relay(socket, write, finish, apple_events(process.stdout))
+        if finished:
+            await asyncio.wait_for(process.wait(), timeout=3)
+        return finished
     finally:
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        if process is not None:
-            process.stdin.close()
-            if process.returncode is None:
-                with suppress(ProcessLookupError):
-                    process.kill()
-                await process.wait()
+        process.stdin.close()
+        if process.returncode is None:
+            with suppress(ProcessLookupError):
+                process.kill()
+            await process.wait()
+
+
+async def run_soniox(socket, api_key):
+    await socket.send_json({"type": "loading", "message": "Connecting to Soniox"})
+    try:
+        async with soniox.open_stream(api_key) as stream:
+            await stream.send(json.dumps(soniox.CONFIG))
+            await socket.send_json({"type": "ready", "translationAvailable": True})
+
+            async def finish():
+                await stream.send("")
+
+            return await relay(socket, stream.send, finish, soniox.events(stream))
+    except InvalidStatus as error:
+        raise soniox.error_for_status(error.response.status_code) from None
+    except (OSError, TimeoutError, WebSocketException):
+        raise soniox.SonioxError("The connection to Soniox was interrupted. Check your network and try again.") from None
 
 
 app = Starlette(
     routes=[
         Route("/", index),
+        Route("/settings/soniox-key", soniox_key, methods=["GET", "PUT", "DELETE"]),
         WebSocketRoute("/live", captions),
         Mount("/static", StaticFiles(directory=STATIC)),
     ],
@@ -170,8 +253,11 @@ def main():
     parser.add_argument("--prepare", "--download-models", action="store_true",
                         help="Check Apple language assets and install the English speech asset if needed.")
     args = parser.parse_args()
-    build_engine()
     if args.prepare:
+        try:
+            build_engine()
+        except SessionError as error:
+            raise SystemExit(str(error)) from None
         with subprocess.Popen([ENGINE, "--prepare"], stdout=subprocess.PIPE, text=True) as process:
             for line in process.stdout:
                 event = json.loads(line)

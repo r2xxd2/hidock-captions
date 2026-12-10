@@ -4,7 +4,7 @@ A local browser app for live English captions with a Russian translation under e
 
 ## Run on Apple Silicon
 
-Use macOS 26 or later, up-to-date Xcode Command Line Tools, [uv](https://docs.astral.sh/uv/getting-started/installation/), and Chrome or Edge for WebUSB. An M3 Pro running macOS 26 meets the hardware and OS requirements. If the Command Line Tools are missing, install them with `xcode-select --install`.
+Use [uv](https://docs.astral.sh/uv/getting-started/installation/) and Chrome or Edge for WebUSB. The Apple provider requires macOS 26 or later and up-to-date Xcode Command Line Tools. If the Command Line Tools are missing, install them with `xcode-select --install`. Soniox needs internet access and a project API key.
 
 From the checkout, run:
 
@@ -12,13 +12,27 @@ From the checkout, run:
 uv run --locked --python 3.12 server.py
 ```
 
-Open [localhost:7310](http://localhost:7310). The server builds the Swift helper on first launch and listens on the loopback interface. Press Ctrl+C in Terminal to stop it.
+Open [localhost:7310](http://localhost:7310). The server listens on the loopback interface. It builds the Swift helper the first time you start an Apple session. Press Ctrl+C in Terminal to stop it.
 
-On the first live session, macOS downloads the English speech asset if needed. To prepare it before a call, run `uv run --locked --python 3.12 server.py --prepare`.
+## Choose an AI model
+
+In **Settings → AI model**, choose **Apple · on this Mac** or **Soniox v6 · cloud**. Set the model before you click **Start**.
+
+### Apple
+
+On the first Apple session, macOS downloads the English speech asset if needed. To prepare it before a call, run `uv run --locked --python 3.12 server.py --prepare`.
 
 For translation, download **English** and **Russian** under **System Settings → General → Language & Region → Translation Languages** if they are missing. Restart the caption session after the download. English captions work while the translation languages are unavailable. [Apple’s instructions for language downloads](https://support.apple.com/guide/mac-help/mchldd8b3c15/mac).
 
 Once those system assets are installed, recognition and translation run on the Mac and can work offline. No HiNotes account, API key, or separately distributed model weights are required. The app keeps the transcript in the tab and does not save audio. Use **Copy text** to retain a transcript.
+
+### Soniox
+
+1. Create a project API key in the [Soniox Console](https://console.soniox.com/).
+2. Select **Soniox v6 · cloud** in Settings, paste the key into **Soniox API key**, and click **Save key**.
+3. Click **Start**. The local server streams audio to Soniox for transcription and Russian translation. Soniox may bill the project for the stream.
+
+The key stays in the local server's memory until it stops. Use **Forget key** in Settings to clear it sooner. Soniox supplies translation in speech segments, so a row can cover more than one sentence.
 
 ## Start a session
 
@@ -33,9 +47,10 @@ If USB access is busy, close the other HiDock tab or app and retry. If a previou
 
 ## Development checks
 
-Run the USB framing tests with:
+Run the Soniox caption and USB framing tests:
 
 ```sh
+uv run --locked --python 3.12 python -m unittest discover -s tests
 node --test tests/hidock.test.mjs  # Node.js 22 or later
 ```
 
@@ -46,3 +61,4 @@ The USB transport was exercised in Chrome with a physical H1E on firmware 6.3.0.
 - [HiDock Next 2.0 protocol notes](https://github.com/sgeraldes/hidock-next-2/blob/main/docs/devices/protocol.md#realtime) for USB version gates and audio framing.
 - [Apple SpeechAnalyzer and SpeechTranscriber](https://developer.apple.com/videos/play/wwdc2025/277/) for English speech recognition.
 - [Apple TranslationSession](https://developer.apple.com/documentation/translation/translationsession) for English-to-Russian translation.
+- [Soniox WebSocket API](https://docs.soniox.com/api-reference/stt/websocket-api) for cloud speech recognition and Russian translation.

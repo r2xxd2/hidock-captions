@@ -3,6 +3,10 @@ import { pickMicrophone } from "./microphone.js";
 
 const byId = id => document.getElementById(id);
 const source = byId("source");
+const provider = byId("provider");
+const keyForm = byId("soniox-form");
+const keyInput = byId("soniox-key");
+const forgetKey = byId("forget-key");
 const toggle = byId("toggle");
 const captions = byId("captions");
 const sample = byId("sample");
@@ -14,6 +18,15 @@ draft.setAttribute("aria-hidden", "true");
 const BATCH_BYTES = 6400;
 const MAX_BACKLOG = 64_000;
 let session = null;
+let keyRequest = false;
+let savingKey = false;
+
+try {
+  if (localStorage.getItem("hidock-captions.provider") === "soniox") provider.value = "soniox";
+} catch {
+  // Settings still work when browser storage is unavailable.
+}
+keyForm.hidden = provider.value !== "soniox";
 
 function status(label, state = "") {
   byId("connection-label").textContent = label;
@@ -24,9 +37,56 @@ function controls(phase, label) {
   toggle.disabled = phase === "busy";
   toggle.dataset.live = phase === "live";
   source.disabled = phase !== "idle";
+  provider.disabled = phase !== "idle";
+  byId("soniox-fields").disabled = phase !== "idle" || keyRequest;
   toggle.textContent = label;
   sample.disabled = phase !== "idle";
 }
+
+async function updateKey(method = "GET") {
+  if (keyRequest) return;
+  keyRequest = true;
+  savingKey = method !== "GET";
+  byId("soniox-fields").disabled = true;
+  const label = byId("key-status");
+  try {
+    const response = await fetch("/settings/soniox-key", {
+      method,
+      body: method === "PUT" ? keyInput.value.trim() : undefined,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message || "The local server could not update the key.");
+    forgetKey.hidden = !result.configured;
+    label.dataset.error = "false";
+    label.textContent = result.configured ? "Key saved for this server run." : "";
+    if (method !== "GET") keyInput.value = "";
+  } catch (error) {
+    label.dataset.error = "true";
+    label.textContent = error.message;
+  } finally {
+    keyRequest = false;
+    savingKey = false;
+    byId("soniox-fields").disabled = Boolean(session);
+  }
+}
+
+provider.addEventListener("change", () => {
+  keyForm.hidden = provider.value !== "soniox";
+  try {
+    localStorage.setItem("hidock-captions.provider", provider.value);
+  } catch {
+    // The current selection still applies.
+  }
+  if (!keyForm.hidden) void updateKey();
+});
+byId("settings").addEventListener("toggle", event => {
+  if (event.newState === "open" && !keyForm.hidden) void updateKey();
+});
+keyForm.addEventListener("submit", event => {
+  event.preventDefault();
+  void updateKey("PUT");
+});
+forgetKey.addEventListener("click", () => void updateKey("DELETE"));
 
 function showError(message = "") {
   byId("error").textContent = message;
@@ -103,6 +163,7 @@ function addTranslation(id, translated) {
 function connect(current) {
   const url = new URL("/live", window.location.href);
   url.protocol = "ws:";
+  url.searchParams.set("provider", current.provider);
   const socket = new WebSocket(url);
   current.socket = socket;
 
@@ -111,7 +172,7 @@ function connect(current) {
       const update = JSON.parse(event.data);
       switch (update.type) {
         case "loading":
-          status(update.message || "Starting Apple Speech", "working");
+          status(update.message || "Connecting", "working");
           break;
         case "ready":
           current.translationAvailable = update.translationAvailable;
@@ -168,7 +229,7 @@ function sendPcm(current, chunk) {
 }
 
 async function start() {
-  const current = { audio: new Uint8Array(BATCH_BYTES), used: 0 };
+  const current = { audio: new Uint8Array(BATCH_BYTES), used: 0, provider: provider.value };
   session = current;
   showError();
   showNotice();
@@ -236,7 +297,7 @@ async function finish(current, error = "") {
 
 toggle.addEventListener("click", () => {
   if (session?.live) void finish(session);
-  else if (!session) void start();
+  else if (!session && !savingKey) void start();
 });
 sample.addEventListener("click", () => {
   if (session) return;

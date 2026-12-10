@@ -23,11 +23,33 @@
   </header>
 
   <div class="settings" id="settings" popover role="group" aria-label="Settings">
-    <label for="source">Audio source</label>
-    <select id="source">
-      <option value="hidock">HiDock H1E · USB</option>
-      <option value="mic">Default microphone</option>
-    </select>
+    <div class="setting">
+      <label for="source">Audio source</label>
+      <select id="source">
+        <option value="hidock">HiDock H1E · USB</option>
+        <option value="mic">Default microphone</option>
+      </select>
+    </div>
+    <div class="setting">
+      <label for="provider">AI model</label>
+      <select id="provider">
+        <option value="apple">Apple · on this Mac</option>
+        <option value="soniox">Soniox v6 · cloud</option>
+      </select>
+    </div>
+    <form id="soniox-form" class="setting" autocomplete="off" hidden>
+      <fieldset id="soniox-fields">
+        <label for="soniox-key">Soniox API key</label>
+        <input id="soniox-key" type="password" autocomplete="off" spellcheck="false"
+               maxlength="512" aria-describedby="soniox-help" required>
+        <div class="key-actions">
+          <button type="submit" class="capture">Save key</button>
+          <button type="button" class="quiet" id="forget-key" hidden>Forget key</button>
+        </div>
+      </fieldset>
+      <p class="key-status" id="key-status" role="status"></p>
+      <p class="key-help" id="soniox-help">Soniox processes audio in the cloud. The key is kept until you stop the local server.</p>
+    </form>
   </div>
 
   <main class="workspace" aria-label="Transcript">

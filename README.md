@@ -24,7 +24,7 @@ On the first Apple session, macOS downloads the English speech asset if needed. 
 
 For translation, download **English** and **Russian** under **System Settings → General → Language & Region → Translation Languages** if they are missing. Restart the caption session after the download. English captions work while the translation languages are unavailable. [Apple’s instructions for language downloads](https://support.apple.com/guide/mac-help/mchldd8b3c15/mac).
 
-Once those system assets are installed, recognition and translation run on the Mac and can work offline. No HiNotes account, API key, or separately distributed model weights are required. The app keeps the transcript in the tab and does not save audio. Use **Copy text** to retain a transcript.
+Once those system assets are installed, recognition and translation run on the Mac and can work offline. No HiNotes account, API key, or separately distributed model weights are required. The app keeps the transcript in the tab. Use **Copy text** to copy the bilingual transcript.
 
 ### Soniox
 
@@ -44,6 +44,14 @@ The key is saved in macOS Keychain and is reused after a server restart. Use the
 The USB transport follows the community-documented H1E live protocol, including the 6.3.0 stock firmware branch. The app mixes the two live PCM channels. The sources available through the dock depend on its audio routing and operating mode. The default microphone option captures only the selected macOS input.
 
 If USB access is busy, close the other HiDock tab or app and retry. If a previous client closed without stopping the dock and it stops answering, reconnect its USB cable. **View sample** previews the layout without an audio device.
+
+## Save a session
+
+1. Click **Save** in the header. Enter an optional prefix.
+2. Click **Choose folder** to pick a destination in Chrome or Edge. The browser remembers the selected folder for this site. Use **Edit** to change it.
+3. Click **Save TXT + MP3**. The app creates a folder such as `Team sync_2026-12-09_14-05-32` with `Team sync_2026-12-09.txt` and `Team sync_2026-12-09.mp3`.
+
+Save after **Stop** to include the full session and its final translations. Saving during the session exports the audio and text available at that point. The server keeps a temporary recording for the latest session and clears it on server shutdown or when a new session starts.
 
 ## Development checks
 

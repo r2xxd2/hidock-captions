@@ -21,6 +21,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
 
 import soniox
+from recording import Recording
 from soniox_keychain import KeychainError, SonioxKeychain
 
 ROOT = Path(__file__).resolve().parent
@@ -73,7 +74,12 @@ def build_engine():
 @asynccontextmanager
 async def lifespan(app):
     app.state.session = asyncio.Lock()
-    yield
+    app.state.recording = None
+    try:
+        yield
+    finally:
+        if app.state.recording is not None:
+            app.state.recording.close()
 
 
 async def index(request):
@@ -118,6 +124,20 @@ async def soniox_key(request: Request):
     return reply({"configured": configured})
 
 
+async def recording_mp3(request: Request):
+    state = request.app.state
+    if not is_local_origin(request) or request.headers.get("host") not in {
+        f"{host}:{state.port}" for host in ALLOWED_HOSTS
+    }:
+        return JSONResponse({"message": "Use the local HiDock Captions page."}, status_code=403)
+    recording = state.recording
+    if recording is None or recording.id != request.path_params["recording_id"]:
+        return JSONResponse({"message": "This audio session is no longer available."}, status_code=404)
+    if not recording.size:
+        return JSONResponse({"message": "The session has no audio yet."}, status_code=409)
+    return recording.mp3_response()
+
+
 async def captions(socket: WebSocket):
     if not is_local_origin(socket):
         await socket.close(code=1008)
@@ -160,7 +180,7 @@ async def captions(socket: WebSocket):
                 await socket.close(code=1011)
 
 
-async def receive_audio(socket, write, finish):
+async def receive_audio(socket, write, finish, recording):
     while True:
         packet = await socket.receive()
         if packet["type"] == "websocket.disconnect":
@@ -172,6 +192,10 @@ async def receive_audio(socket, write, finish):
             pcm = packet.get("bytes")
             if not pcm or len(pcm) > MAX_AUDIO_BYTES or len(pcm) % 2:
                 raise SessionError("Invalid audio. Expected 16 kHz mono PCM.")
+            try:
+                recording.write(pcm)
+            except OSError as error:
+                raise SessionError("Could not buffer the audio recording. Check the available disk space.") from error
             await write(pcm)
         except (ConnectionError, ConnectionClosed):
             # The event reader can still receive a provider error already in flight.
@@ -179,11 +203,20 @@ async def receive_audio(socket, write, finish):
 
 
 async def relay(socket, write, finish, events):
+    state = socket.app.state
+    recording = Recording()
+
     async def forward():
         async for event in events:
-            await socket.send_json(event)
+            if event["type"] == "ready":
+                await socket.send_json({**event, "recordingId": recording.id})
+                if state.recording is not None:
+                    state.recording.close()
+                state.recording = recording
+            else:
+                await socket.send_json(event)
 
-    receiver = asyncio.create_task(receive_audio(socket, write, finish))
+    receiver = asyncio.create_task(receive_audio(socket, write, finish, recording))
     sender = asyncio.create_task(forward())
     try:
         done, _ = await asyncio.wait([receiver, sender], return_when=asyncio.FIRST_COMPLETED)
@@ -195,6 +228,8 @@ async def relay(socket, write, finish, events):
         receiver.cancel()
         sender.cancel()
         await asyncio.gather(receiver, sender, return_exceptions=True)
+        if state.recording is not recording:
+            recording.close()
 
 
 async def apple_events(stdout):
@@ -240,12 +275,15 @@ async def run_soniox(socket, api_key):
     try:
         async with soniox.open_stream(api_key) as stream:
             await stream.send(json.dumps(soniox.CONFIG))
-            await socket.send_json({"type": "ready", "translationAvailable": True})
+            async def events():
+                yield {"type": "ready", "translationAvailable": True}
+                async for event in soniox.events(stream):
+                    yield event
 
             async def finish():
                 await stream.send("")
 
-            return await relay(socket, stream.send, finish, soniox.events(stream))
+            return await relay(socket, stream.send, finish, events())
     except InvalidStatus as error:
         raise soniox.error_for_status(error.response.status_code) from None
     except (OSError, TimeoutError, WebSocketException):
@@ -257,6 +295,7 @@ app = Starlette(
         Route("/", index),
         Route("/settings/soniox-key", soniox_key, methods=["GET", "PUT", "DELETE"]),
         WebSocketRoute("/live", captions),
+        Route("/recordings/{recording_id}/mp3", recording_mp3, methods=["POST"]),
         Mount("/static", RevalidatedStaticFiles(directory=STATIC)),
     ],
     lifespan=lifespan,

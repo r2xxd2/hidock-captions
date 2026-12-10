@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Live English captions and Russian translation for HiDock H1E"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+  "lameenc==1.8.4",
   "pyobjc-framework-Security==13.1",
   "starlette==1.2.0",
   "uvicorn==0.56.0",

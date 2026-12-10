@@ -1,5 +1,6 @@
 import { pickHiDock } from "./hidock.js?v=2";
 import { pickMicrophone } from "./microphone.js";
+import { setupExport } from "./export.js";
 
 const byId = id => document.getElementById(id);
 const source = byId("source");
@@ -19,6 +20,7 @@ draft.setAttribute("aria-hidden", "true");
 const BATCH_BYTES = 6400;
 const MAX_BACKLOG = 64_000;
 let session = null;
+let recordingId = null;
 let keyRequest = false;
 let savingKey = false;
 
@@ -109,6 +111,7 @@ function followTail(update) {
 
 function clearCaptions() {
   pairs.clear();
+  recordingId = null;
   draft.textContent = "";
   draft.hidden = true;
   captions.replaceChildren(draft);
@@ -179,6 +182,7 @@ function connect(current) {
           break;
         case "ready":
           current.translationAvailable = update.translationAvailable;
+          current.recordingId = update.recordingId;
           showNotice(update.message);
           resolve();
           break;
@@ -243,6 +247,7 @@ async function start() {
     current.capture = await (source.value === "hidock" ? pickHiDock() : pickMicrophone());
     await connect(current);
     clearCaptions();
+    recordingId = current.recordingId;
     current.live = true;
     await current.capture.start(
       audio => {
@@ -315,10 +320,15 @@ sample.addEventListener("click", () => {
     addTranslation(id, russian);
   });
 });
-copy.addEventListener("click", async () => {
-  const text = Array.from(pairs.values(), ({ english, russian }) =>
+function transcriptText() {
+  return Array.from(pairs.values(), ({ english, russian }) =>
     russian.dataset.state ? english.textContent : `${english.textContent}\n${russian.textContent}`
   ).join("\n\n");
+}
+
+setupExport(() => recordingId ? { id: recordingId, transcript: transcriptText } : null);
+copy.addEventListener("click", async () => {
+  const text = transcriptText();
   try {
     await navigator.clipboard.writeText(text);
     copy.textContent = "Copied";

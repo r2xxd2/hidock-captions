@@ -103,6 +103,41 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .key-status:empty { display: none; }
 .key-status[data-error="true"] { color: #ffaaa5; }
 
+.save-dialog {
+  width: min(380px, calc(100% - 28px));
+  padding: 17px;
+  border: 1px solid #383e38;
+  border-radius: 7px;
+  background: #111;
+  color: inherit;
+  font-size: 13px;
+}
+.save-dialog::backdrop { background: #0009; }
+.save-dialog h2 { margin: 0 0 15px; font-size: 16px; }
+.save-dialog label { display: block; margin-bottom: 6px; }
+.save-dialog label span, .save-preview, #save-status { color: var(--muted); }
+.save-dialog input, .save-destination {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid #383e38;
+  border-radius: 4px;
+  background: #1a1b1a;
+  color: inherit;
+}
+.save-destination, .save-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#save-folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.save-preview { margin: 6px 0 14px; overflow-wrap: anywhere; }
+#save-status { margin: 8px 0 0; overflow-wrap: anywhere; }
+#save-status:empty { display: none; }
+#save-status[data-error="true"] { color: #ffaaa5; }
+.save-actions { justify-content: flex-end; margin-top: 14px; }
+
 @supports (position-anchor: --settings-toggle) {
   .settings-toggle { anchor-name: --settings-toggle; }
   .settings {

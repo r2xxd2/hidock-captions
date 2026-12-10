@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>HiDock Captions</title>
-  <link rel="stylesheet" href="/static/style.css?v=3">
-  <script type="module" src="/static/app.js?v=3"></script>
+  <link rel="stylesheet" href="/static/style.css?v=4">
+  <script type="module" src="/static/app.js?v=4"></script>
 </head>
 <body>
   <header class="top">
@@ -18,6 +18,7 @@
         <span id="connection-label">Ready</span>
       </div>
       <button type="button" id="toggle" class="capture">Start</button>
+      <button type="button" id="save" class="quiet">Save</button>
       <button type="button" class="quiet settings-toggle" popovertarget="settings">Settings</button>
     </div>
   </header>
@@ -57,6 +58,25 @@
       <p class="key-help" id="soniox-help">Soniox processes audio in the cloud. The key is stored in macOS Keychain.</p>
     </form>
   </div>
+
+  <dialog class="save-dialog" id="save-dialog" aria-labelledby="save-title">
+    <form id="save-form">
+      <h2 id="save-title">Save session</h2>
+      <label for="save-prefix">File prefix <span>(optional)</span></label>
+      <input id="save-prefix" type="text" maxlength="60" autocomplete="off" autofocus>
+      <p class="save-preview" id="save-preview"></p>
+      <label id="save-folder-label">Save to</label>
+      <div class="save-destination">
+        <span id="save-folder" aria-labelledby="save-folder-label"></span>
+        <button type="button" class="quiet" id="edit-save-folder">Choose folder</button>
+      </div>
+      <p id="save-status" role="status"></p>
+      <div class="save-actions">
+        <button type="button" class="quiet" id="close-save">Close</button>
+        <button type="submit" class="capture" id="save-files">Save TXT + MP3</button>
+      </div>
+    </form>
+  </dialog>
 
   <main class="workspace" id="workspace" aria-label="Transcript" tabindex="0">
     <p class="error" id="error" role="alert" hidden></p>

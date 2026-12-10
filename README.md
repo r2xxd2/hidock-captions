@@ -32,7 +32,7 @@ Once those system assets are installed, recognition and translation run on the M
 2. Select **Soniox v6 · cloud** in Settings, paste the key into **Soniox API key**, and click **Save key**.
 3. Click **Start**. The local server streams audio to Soniox for transcription and Russian translation. Soniox may bill the project for the stream.
 
-The key stays in the local server's memory until it stops. Use **Forget key** in Settings to clear it sooner. Soniox supplies translation in speech segments, so a row can cover more than one sentence.
+The key is saved in macOS Keychain and is reused after a server restart. Use the trash button beside the masked key in Settings to delete it. Soniox supplies translation in speech segments, so a row can cover more than one sentence.
 
 ## Start a session
 

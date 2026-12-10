@@ -87,7 +87,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 }
 
 .settings fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-.key-actions { display: flex; gap: 5px; margin-top: 8px; }
+.key-input-row { display: flex; gap: 5px; }
+.key-input-row input { min-width: 0; }
+.key-delete { display: grid; place-items: center; flex: 0 0 32px; padding: 0; }
+.key-delete:hover:not(:disabled) { color: #ffb3a9; }
+.key-save { margin-top: 8px; }
 .key-status, .key-help { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .key-status:empty { display: none; }
 .key-status[data-error="true"] { color: #ffaaa5; }

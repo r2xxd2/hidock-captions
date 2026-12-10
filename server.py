@@ -21,6 +21,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
 
 import soniox
+from soniox_keychain import KeychainError, SonioxKeychain
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
@@ -29,6 +30,7 @@ ENGINE = ROOT / ".build" / "apple-speech"
 LOG = logging.getLogger("hidock-captions")
 ALLOWED_HOSTS = ("127.0.0.1", "localhost")
 MAX_AUDIO_BYTES = 16_000  # 500 ms of mono PCM16LE
+SONIOX_KEYCHAIN = SonioxKeychain()
 
 
 class SessionError(Exception):
@@ -64,7 +66,6 @@ def build_engine():
 @asynccontextmanager
 async def lifespan(app):
     app.state.session = asyncio.Lock()
-    app.state.soniox_key = None
     yield
 
 
@@ -85,7 +86,7 @@ async def soniox_key(request: Request):
     state = request.app.state
     if request.headers.get("host") not in {f"{host}:{state.port}" for host in ALLOWED_HOSTS}:
         return reply({"message": "Use the local HiDock Captions page."}, 403)
-    if request.method != "GET" and not is_local_origin(request):
+    if request.method in ("PUT", "DELETE") and not is_local_origin(request):
         return reply({"message": "Use the local HiDock Captions page."}, 403)
     if request.method == "PUT":
         body = bytearray()
@@ -96,10 +97,18 @@ async def soniox_key(request: Request):
         key = bytes(body).strip().decode("ascii", errors="replace")
         if not re.fullmatch(r"[!-~]+", key):
             return reply({"message": "Enter a valid Soniox API key."}, 400)
-        state.soniox_key = key
-    elif request.method == "DELETE":
-        state.soniox_key = None
-    return reply({"configured": bool(state.soniox_key)})
+    try:
+        if request.method == "PUT":
+            await asyncio.to_thread(SONIOX_KEYCHAIN.save, key)
+            configured = True
+        elif request.method == "DELETE":
+            await asyncio.to_thread(SONIOX_KEYCHAIN.delete)
+            configured = False
+        else:
+            configured = await asyncio.to_thread(SONIOX_KEYCHAIN.exists)
+    except KeychainError as error:
+        return reply({"message": str(error)}, 503)
+    return reply({"configured": configured})
 
 
 async def captions(socket: WebSocket):
@@ -120,9 +129,10 @@ async def captions(socket: WebSocket):
             if provider == "apple":
                 finished = await run_apple(socket)
             elif provider == "soniox":
-                if not state.soniox_key:
+                api_key = await asyncio.to_thread(SONIOX_KEYCHAIN.read)
+                if not api_key:
                     raise SessionError("Save your Soniox API key in Settings first.")
-                finished = await run_soniox(socket, state.soniox_key)
+                finished = await run_soniox(socket, api_key)
             else:
                 raise SessionError("Choose Apple or Soniox in Settings.")
             if finished:
@@ -131,7 +141,7 @@ async def captions(socket: WebSocket):
         except (OSError, WebSocketDisconnect):
             pass
         except Exception as error:
-            if isinstance(error, (SessionError, soniox.SonioxError)):
+            if isinstance(error, (SessionError, soniox.SonioxError, KeychainError)):
                 message = str(error)
                 LOG.warning("%s", message)
             else:

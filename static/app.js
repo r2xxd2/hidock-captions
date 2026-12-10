@@ -6,7 +6,7 @@ const source = byId("source");
 const provider = byId("provider");
 const keyForm = byId("soniox-form");
 const keyInput = byId("soniox-key");
-const forgetKey = byId("forget-key");
+const deleteKey = byId("delete-key");
 const toggle = byId("toggle");
 const captions = byId("captions");
 const sample = byId("sample");
@@ -56,9 +56,10 @@ async function updateKey(method = "GET") {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.message || "The local server could not update the key.");
-    forgetKey.hidden = !result.configured;
+    deleteKey.hidden = !result.configured;
+    keyInput.placeholder = result.configured ? "••••••••" : "";
     label.dataset.error = "false";
-    label.textContent = result.configured ? "Key saved for this server run." : "";
+    label.textContent = result.configured ? "Key saved" : method === "DELETE" ? "Key deleted" : "";
     if (method !== "GET") keyInput.value = "";
   } catch (error) {
     label.dataset.error = "true";
@@ -86,7 +87,7 @@ keyForm.addEventListener("submit", event => {
   event.preventDefault();
   void updateKey("PUT");
 });
-forgetKey.addEventListener("click", () => void updateKey("DELETE"));
+deleteKey.addEventListener("click", () => void updateKey("DELETE"));
 
 function showError(message = "") {
   byId("error").textContent = message;

@@ -40,15 +40,21 @@
     <form id="soniox-form" class="setting" autocomplete="off" hidden>
       <fieldset id="soniox-fields">
         <label for="soniox-key">Soniox API key</label>
-        <input id="soniox-key" type="password" autocomplete="off" spellcheck="false"
-               maxlength="512" aria-describedby="soniox-help" required>
-        <div class="key-actions">
-          <button type="submit" class="capture">Save key</button>
-          <button type="button" class="quiet" id="forget-key" hidden>Forget key</button>
+        <div class="key-input-row">
+          <input id="soniox-key" type="password" autocomplete="off" spellcheck="false"
+                 maxlength="512" aria-describedby="key-status soniox-help" required>
+          <button type="button" class="quiet key-delete" id="delete-key"
+                  aria-label="Delete Soniox API key" title="Delete Soniox API key" hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>
+            </svg>
+          </button>
         </div>
+        <button type="submit" class="capture key-save">Save key</button>
       </fieldset>
       <p class="key-status" id="key-status" role="status"></p>
-      <p class="key-help" id="soniox-help">Soniox processes audio in the cloud. The key is kept until you stop the local server.</p>
+      <p class="key-help" id="soniox-help">Soniox processes audio in the cloud. The key is stored in macOS Keychain.</p>
     </form>
   </div>
 

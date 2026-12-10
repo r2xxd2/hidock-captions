@@ -1,40 +1,68 @@
-"""Loopback-only server for live audio and bilingual captions."""
+"""Loopback server for live English captions and Apple Translation."""
 
 import argparse
 import asyncio
+import json
 import logging
-from concurrent.futures import ThreadPoolExecutor
+import platform
+import subprocess
+import tempfile
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import uvicorn
 from starlette.applications import Starlette
-from starlette.requests import Request
 from starlette.responses import FileResponse
 from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from engine import LiveSpeech, Models, SPEECH_MODEL, TRANSLATION_MODEL, model_path
-
-STATIC = Path(__file__).resolve().parent / "static"
+ROOT = Path(__file__).resolve().parent
+STATIC = ROOT / "static"
+ENGINE_SOURCE = ROOT / "apple_speech.swift"
+ENGINE = ROOT / ".build" / "apple-speech"
 LOG = logging.getLogger("hidock-captions")
 ALLOWED_HOSTS = ("127.0.0.1", "localhost")
 MAX_AUDIO_BYTES = 16_000  # 500 ms of mono PCM16LE
 
 
+class SessionError(Exception):
+    pass
+
+
+def build_engine():
+    macos = platform.mac_ver()[0]
+    if platform.machine() != "arm64" or not macos or int(macos.split(".")[0]) < 26:
+        raise SystemExit("HiDock Captions requires Apple Silicon and macOS 26 or later.")
+    if ENGINE.is_file() and ENGINE.stat().st_mtime_ns >= ENGINE_SOURCE.stat().st_mtime_ns:
+        return
+
+    ENGINE.parent.mkdir(exist_ok=True)
+    print("Building the Apple Speech helper…", flush=True)
+    with tempfile.TemporaryDirectory(dir=ENGINE.parent) as work:
+        executable = Path(work) / ENGINE.name
+        try:
+            subprocess.run(
+                [
+                    "xcrun", "--sdk", "macosx", "swiftc", "-swift-version", "6",
+                    "-target", "arm64-apple-macosx26.0", "-O",
+                    "-module-cache-path", str(ENGINE.parent / "module-cache"),
+                    str(ENGINE_SOURCE), "-o", str(executable),
+                ],
+                check=True,
+            )
+        except (OSError, subprocess.CalledProcessError) as error:
+            raise SystemExit("Could not build Apple Speech. Install up-to-date Xcode Command Line Tools (xcode-select --install).") from error
+        executable.replace(ENGINE)
+
+
 @asynccontextmanager
 async def lifespan(app):
-    app.state.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlx")
-    app.state.models = None
     app.state.session = asyncio.Lock()
-    try:
-        yield
-    finally:
-        app.state.worker.shutdown(wait=True, cancel_futures=True)
+    yield
 
 
-async def index(request: Request):
+async def index(request):
     return FileResponse(STATIC / "index.html")
 
 
@@ -46,95 +74,83 @@ async def captions(socket: WebSocket):
         return
 
     await socket.accept()
-    state = socket.app.state
-    if state.session.locked():
+    lock = socket.app.state.session
+    if lock.locked():
         await socket.send_json({"type": "error", "message": "A live session is already open in another tab."})
         await socket.close()
         return
 
-    async with state.session:
+    async with lock:
         await run_session(socket)
 
 
-async def run_session(socket: WebSocket):
-    state = socket.app.state
-    loop = asyncio.get_running_loop()
-    translations = asyncio.Queue(maxsize=24)
-    worker = state.worker
-    speech = None
-    translation_task = None
-    next_id = 1
+async def receive_audio(socket, stdin):
+    while True:
+        packet = await socket.receive()
+        if packet["type"] == "websocket.disconnect":
+            return False
+        if packet.get("text") == "stop":
+            stdin.close()
+            return True
 
-    async def translate_pending():
-        while (item := await translations.get()) is not None:
-            caption_id, original = item
-            try:
-                translated = await loop.run_in_executor(worker, state.models.translate, original)
-                if not translated:
-                    raise ValueError("The translation was empty")
-                await socket.send_json({"type": "translation", "id": caption_id, "text": translated})
-            except (OSError, WebSocketDisconnect):
-                raise
-            except Exception:
-                LOG.exception("Translation failed")
-                await socket.send_json({"type": "translation_error", "id": caption_id})
+        pcm = packet.get("bytes")
+        if not pcm or len(pcm) > MAX_AUDIO_BYTES or len(pcm) % 2:
+            raise SessionError("Invalid audio. Expected 16 kHz mono PCM.")
+        try:
+            stdin.write(pcm)
+            await stdin.drain()
+        except (BrokenPipeError, ConnectionResetError):
+            # The helper reports processing errors on stdout.
+            return True
 
-    async def publish(sentences):
-        nonlocal next_id
-        for original in sentences:
-            await socket.send_json({"type": "original", "id": next_id, "text": original})
-            translations.put_nowait((next_id, original))
-            next_id += 1
 
+async def forward_events(socket, stdout):
+    while line := await stdout.readline():
+        event = json.loads(line)
+        if event["type"] == "error":
+            raise SessionError(event["message"])
+        if event["type"] == "done":
+            return
+        await socket.send_json(event)
+    raise SessionError("Apple Speech stopped unexpectedly. See the server output in Terminal.")
+
+
+async def run_session(socket):
+    process = None
+    tasks = []
     try:
-        await socket.send_json({"type": "loading" if state.models is None else "ready"})
-        if state.models is None:
-            state.models = await loop.run_in_executor(worker, Models)
-            await socket.send_json({"type": "ready"})
-
-        speech = LiveSpeech(state.models)
-        translation_task = asyncio.create_task(translate_pending())
-        while True:
-            packet = await socket.receive()
-            if packet["type"] == "websocket.disconnect":
-                break
-            if packet.get("text") == "stop":
-                await publish(await loop.run_in_executor(worker, speech.finish))
-                await translations.put(None)
-                await translation_task
-                await socket.send_json({"type": "done"})
-                await socket.close()
-                break
-
-            pcm = packet.get("bytes")
-            if not pcm or len(pcm) > MAX_AUDIO_BYTES or len(pcm) % 2:
-                await socket.send_json({"type": "error", "message": "Invalid audio. Expected 16 kHz mono PCM."})
-                await socket.close(code=1003)
-                break
-            await publish(await loop.run_in_executor(worker, speech.accept, pcm))
+        await socket.send_json({"type": "loading", "message": "Starting Apple Speech"})
+        process = await asyncio.create_subprocess_exec(
+            ENGINE, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        )
+        receiver = asyncio.create_task(receive_audio(socket, process.stdin))
+        sender = asyncio.create_task(forward_events(socket, process.stdout))
+        tasks = [receiver, sender]
+        finished, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        if receiver in finished and not receiver.result():
+            return
+        await asyncio.wait_for(sender, timeout=20)
+        await asyncio.wait_for(process.wait(), timeout=3)
+        await socket.send_json({"type": "done"})
+        await socket.close()
     except (OSError, WebSocketDisconnect):
         pass
     except Exception as error:
-        from huggingface_hub.errors import LocalEntryNotFoundError
-
         LOG.exception("Live session failed")
-        if isinstance(error, LocalEntryNotFoundError):
-            message = "Download the models first with uv run --locked server.py --download-models."
-        elif isinstance(error, asyncio.QueueFull):
-            message = "Translation fell behind the audio. Try closing GPU-intensive applications."
-        else:
-            message = "Local processing failed. See the server output in Terminal."
+        message = str(error) if isinstance(error, SessionError) else "Apple speech processing failed. See the server output in Terminal."
         with suppress(OSError, WebSocketDisconnect):
             await socket.send_json({"type": "error", "message": message})
             await socket.close(code=1011)
     finally:
-        if translation_task is not None and not translation_task.done():
-            translation_task.cancel()
-            with suppress(asyncio.CancelledError):
-                await translation_task
-        if speech is not None:
-            # Dispose of the active stream on the same thread that owns MLX.
-            await loop.run_in_executor(worker, setattr, speech, "stream", None)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        if process is not None:
+            process.stdin.close()
+            if process.returncode is None:
+                with suppress(ProcessLookupError):
+                    process.kill()
+                await process.wait()
 
 
 app = Starlette(
@@ -151,13 +167,19 @@ app.state.port = 7310
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=7310)
-    parser.add_argument("--download-models", action="store_true")
+    parser.add_argument("--prepare", "--download-models", action="store_true",
+                        help="Check Apple language assets and install the English speech asset if needed.")
     args = parser.parse_args()
-    if args.download_models:
-        for model in (SPEECH_MODEL, TRANSLATION_MODEL):
-            print(f"Downloading {model}", flush=True)
-            print(model_path(model, download=True))
-        return
+    build_engine()
+    if args.prepare:
+        with subprocess.Popen([ENGINE, "--prepare"], stdout=subprocess.PIPE, text=True) as process:
+            for line in process.stdout:
+                event = json.loads(line)
+                if event["type"] == "ready":
+                    print("Apple Speech is ready.")
+                if event.get("message"):
+                    print(event["message"], flush=True)
+            raise SystemExit(process.wait())
 
     app.state.port = args.port
     uvicorn.run(

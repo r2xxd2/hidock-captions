@@ -3,66 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="dark">
   <title>HiDock Captions</title>
   <link rel="stylesheet" href="/static/style.css">
   <script type="module" src="/static/app.js"></script>
 </head>
 <body>
   <header class="top">
-    <div class="brand">
-      <div class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-      <span>HiDock Captions</span>
-    </div>
-    <div class="connection" id="connection">
-      <span class="status-dot" aria-hidden="true"></span>
-      <span id="connection-label">Ready</span>
+    <span class="brand">HiDock Captions</span>
+    <div class="toolbar">
+      <button type="button" class="quiet" id="copy" hidden>Copy text</button>
+      <div class="connection" id="connection" role="status">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="connection-label">Ready</span>
+      </div>
+      <button type="button" id="toggle" class="capture">Start</button>
+      <button type="button" class="quiet settings-toggle" popovertarget="settings">Settings</button>
     </div>
   </header>
 
-  <main class="workspace">
-    <aside class="settings" aria-label="Session settings">
-      <div class="settings-inner">
-        <h2>Session</h2>
-        <div class="setting">
-          <label for="source">Audio source</label>
-          <select id="source">
-            <option value="hidock">HiDock H1E · USB</option>
-            <option value="mic">Default microphone</option>
-          </select>
-          <p id="source-help">Connect your H1E by USB and close HiNotes before starting.</p>
-        </div>
-        <div class="setting">
-          <span class="label">Languages</span>
-          <div class="languages">
-            <span>English</span><span class="arrow" aria-hidden="true">→</span><span lang="ru">Русский</span>
-          </div>
-        </div>
-        <button type="button" id="toggle" class="primary">
-          <span class="record-dot" aria-hidden="true"></span><span id="toggle-label">Start captions</span>
-        </button>
-        <div class="error" id="error" role="alert" hidden></div>
-      </div>
-      <p class="local"><span aria-hidden="true">●</span> Audio is processed on this Mac.</p>
-    </aside>
+  <div class="settings" id="settings" popover role="group" aria-label="Settings">
+    <label for="source">Audio source</label>
+    <select id="source">
+      <option value="hidock">HiDock H1E · USB</option>
+      <option value="mic">Default microphone</option>
+    </select>
+  </div>
 
-    <section class="transcript" aria-labelledby="caption-heading">
-      <header class="transcript-header">
-        <div>
-          <h1 id="caption-heading">Live captions</h1>
-          <p id="session-label">Waiting for a session</p>
-        </div>
-        <button type="button" class="quiet" id="copy" disabled>Copy text</button>
-      </header>
-      <div class="empty" id="empty">
-        <span class="empty-icon" aria-hidden="true">≋</span>
-        <h2>Ready when you are</h2>
-        <p>Each English sentence appears here with its Russian translation directly below.</p>
-        <button class="quiet" type="button" id="sample">View sample</button>
-      </div>
-      <ol class="captions" id="captions" aria-label="Bilingual captions" hidden></ol>
-      <p class="sr-only" role="status" id="announcement"></p>
-    </section>
+  <main class="workspace" aria-label="Transcript">
+    <p class="error" id="error" role="alert" hidden></p>
+    <p class="notice" id="notice" role="status" hidden></p>
+    <button type="button" class="quiet sample" id="sample">View sample</button>
+    <ol class="captions" id="captions" aria-label="Bilingual captions" hidden></ol>
+    <p class="sr-only" role="status" id="announcement"></p>
   </main>
 </body>
 </html>

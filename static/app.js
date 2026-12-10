@@ -5,9 +5,12 @@ const byId = id => document.getElementById(id);
 const source = byId("source");
 const toggle = byId("toggle");
 const captions = byId("captions");
-const empty = byId("empty");
+const sample = byId("sample");
 const copy = byId("copy");
 const pairs = new Map();
+const draft = document.createElement("li");
+draft.className = "draft";
+draft.setAttribute("aria-hidden", "true");
 const BATCH_BYTES = 6400;
 const MAX_BACKLOG = 64_000;
 let session = null;
@@ -21,12 +24,18 @@ function controls(phase, label) {
   toggle.disabled = phase === "busy";
   toggle.dataset.live = phase === "live";
   source.disabled = phase !== "idle";
-  byId("toggle-label").textContent = label;
+  toggle.textContent = label;
+  sample.disabled = phase !== "idle";
 }
 
 function showError(message = "") {
   byId("error").textContent = message;
   byId("error").hidden = !message;
+}
+
+function showNotice(message = "") {
+  byId("notice").textContent = message;
+  byId("notice").hidden = !message;
 }
 
 function followTail(update) {
@@ -38,13 +47,24 @@ function followTail(update) {
 
 function clearCaptions() {
   pairs.clear();
-  captions.replaceChildren();
+  draft.textContent = "";
+  draft.hidden = true;
+  captions.replaceChildren(draft);
   captions.hidden = true;
-  empty.hidden = false;
-  copy.disabled = true;
+  sample.hidden = false;
+  copy.hidden = true;
 }
 
-function addOriginal(id, original) {
+function showPartial(text) {
+  followTail(() => {
+    draft.textContent = text;
+    draft.hidden = !text;
+    captions.hidden = !text && !pairs.size;
+    sample.hidden = !captions.hidden;
+  });
+}
+
+function addOriginal(id, original, translate = true) {
   const row = document.createElement("li");
   const english = document.createElement("p");
   english.className = "original";
@@ -54,12 +74,16 @@ function addOriginal(id, original) {
   russian.lang = "ru";
   russian.dataset.state = "pending";
   russian.textContent = "Перевод…";
+  russian.hidden = !translate;
   row.append(english, russian);
   pairs.set(id, { english, russian });
-  followTail(() => captions.append(row));
-  captions.hidden = false;
-  empty.hidden = true;
-  copy.disabled = false;
+  followTail(() => {
+    captions.insertBefore(row, draft);
+    captions.hidden = false;
+    sample.hidden = true;
+    copy.hidden = false;
+  });
+  byId("announcement").textContent = original;
 }
 
 function addTranslation(id, translated) {
@@ -87,14 +111,18 @@ function connect(current) {
       const update = JSON.parse(event.data);
       switch (update.type) {
         case "loading":
-          status("Loading models", "working");
-          byId("session-label").textContent = "Starting local speech recognition and translation…";
+          status(update.message || "Starting Apple Speech", "working");
           break;
         case "ready":
+          current.translationAvailable = update.translationAvailable;
+          showNotice(update.message);
           resolve();
           break;
+        case "partial":
+          showPartial(update.text);
+          break;
         case "original":
-          addOriginal(update.id, update.text);
+          addOriginal(update.id, update.text, current.translationAvailable);
           break;
         case "translation":
           addTranslation(update.id, update.text);
@@ -143,6 +171,7 @@ async function start() {
   const current = { audio: new Uint8Array(BATCH_BYTES), used: 0 };
   session = current;
   showError();
+  showNotice();
   controls("busy", "Starting…");
   status("Connecting", "working");
   try {
@@ -162,17 +191,15 @@ async function start() {
       error => { void finish(current, error.message); },
     );
     if (current.stopping) return;
-    byId("session-label").textContent = current.capture.name;
-    controls("live", "Stop captions");
+    controls("live", "Stop");
     status("Live", "live");
   } catch (error) {
     current.live = false;
     await current.capture?.stop().catch(() => {});
     current.socket?.close();
     session = null;
-    controls("idle", "Start captions");
+    controls("idle", "Start");
     status("Ready");
-    byId("session-label").textContent = "Waiting for a session";
     if (error.name !== "NotFoundError") showError(error.message);
   }
 }
@@ -200,10 +227,10 @@ async function finish(current, error = "") {
     if (!current.done) error ||= current.error || "The session ended before the last translation finished.";
   }
 
+  showPartial("");
   session = null;
-  controls("idle", "Start captions");
+  controls("idle", "Start");
   status("Ready");
-  byId("session-label").textContent = "Session ended";
   showError(error);
 }
 
@@ -211,12 +238,7 @@ toggle.addEventListener("click", () => {
   if (session?.live) void finish(session);
   else if (!session) void start();
 });
-source.addEventListener("change", () => {
-  byId("source-help").textContent = source.value === "hidock"
-    ? "Connect your H1E by USB and close HiNotes before starting."
-    : "Uses the Mac’s default microphone input.";
-});
-byId("sample").addEventListener("click", () => {
+sample.addEventListener("click", () => {
   if (session) return;
   clearCaptions();
   const examples = [
@@ -228,7 +250,6 @@ byId("sample").addEventListener("click", () => {
     addOriginal(id, english);
     addTranslation(id, russian);
   });
-  byId("session-label").textContent = "Sample transcript";
 });
 copy.addEventListener("click", async () => {
   const text = Array.from(pairs.values(), ({ english, russian }) =>

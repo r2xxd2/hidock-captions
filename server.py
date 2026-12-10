@@ -306,7 +306,7 @@ app.state.port = 7310
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=7310)
-    parser.add_argument("--prepare", "--download-models", action="store_true",
+    parser.add_argument("--prepare", action="store_true",
                         help="Check Apple language assets and install the English speech asset if needed.")
     args = parser.parse_args()
     if args.prepare:

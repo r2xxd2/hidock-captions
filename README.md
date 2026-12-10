@@ -16,7 +16,7 @@ Open [localhost:7310](http://localhost:7310). The server listens on the loopback
 
 ## Choose an AI model
 
-In **Settings → AI model**, choose **Apple · on this Mac** or **Soniox v6 · cloud**. Set the model before you click **Start**.
+HiDock Captions supports two providers for English speech and Russian translation. Choose **Apple · on this Mac** or **Soniox v6 · cloud** under **Settings → AI model** before you click **Start**.
 
 ### Apple
 
@@ -55,7 +55,7 @@ Save after **Stop** to include the full session and its final translations. Savi
 
 ## Development checks
 
-Run the Soniox caption and USB framing tests:
+Run the Soniox caption, MP3 export, and USB tests:
 
 ```sh
 uv run --locked --python 3.12 python -m unittest discover -s tests

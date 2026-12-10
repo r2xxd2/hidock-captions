@@ -1,4 +1,4 @@
-"""Temporary PCM storage and bounded MP3 snapshots for a caption session."""
+"""Temporary audio storage and MP3 export for a notes session."""
 
 import os
 import tempfile

@@ -1,4 +1,4 @@
-"""Soniox real-time speech and English-to-Russian translation."""
+"""Soniox streaming provider for live voice notes."""
 
 import json
 
@@ -100,4 +100,4 @@ async def events(stream):
             yield event
         if finished:
             return
-    raise SonioxError("Soniox closed the connection before finishing the captions.")
+    raise SonioxError("Soniox closed the connection before finishing the notes.")

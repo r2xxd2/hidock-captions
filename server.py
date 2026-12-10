@@ -1,4 +1,4 @@
-"""HiDock Notes server for live English captions and Russian translation."""
+"""Local server for capturing and saving voice notes."""
 
 import argparse
 import asyncio
@@ -174,7 +174,7 @@ async def captions(socket: WebSocket):
             else:
                 # Don't log credentials or raw provider responses, even on a parsing failure.
                 LOG.error("Live session failed (%s)", type(error).__name__)
-                message = "Caption processing failed. See the server output in Terminal."
+                message = "Could not capture notes. See the server output in Terminal."
             with suppress(OSError, WebSocketDisconnect):
                 await socket.send_json({"type": "error", "message": message})
                 await socket.close(code=1011)
@@ -307,7 +307,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=7310)
     parser.add_argument("--prepare", action="store_true",
-                        help="Check Apple language assets and install the English speech asset if needed.")
+                        help="Prepare the Apple speech assets for local notes.")
     args = parser.parse_args()
     if args.prepare:
         try:

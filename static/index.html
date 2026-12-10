@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark">
   <title>HiDock Notes</title>
   <link rel="stylesheet" href="/static/style.css?v=4">
-  <script type="module" src="/static/app.js?v=4"></script>
+  <script type="module" src="/static/app.js?v=5"></script>
 </head>
 <body>
   <header class="top">
@@ -61,7 +61,7 @@
 
   <dialog class="save-dialog" id="save-dialog" aria-labelledby="save-title">
     <form id="save-form">
-      <h2 id="save-title">Save session</h2>
+      <h2 id="save-title">Save notes</h2>
       <label for="save-prefix">File prefix <span>(optional)</span></label>
       <input id="save-prefix" type="text" maxlength="60" autocomplete="off" autofocus>
       <p class="save-preview" id="save-preview"></p>
@@ -78,11 +78,11 @@
     </form>
   </dialog>
 
-  <main class="workspace" id="workspace" aria-label="Transcript" tabindex="0">
+  <main class="workspace" id="workspace" aria-label="Live notes" tabindex="0">
     <p class="error" id="error" role="alert" hidden></p>
     <p class="notice" id="notice" role="status" hidden></p>
     <button type="button" class="quiet sample" id="sample">View sample</button>
-    <ol class="captions" id="captions" aria-label="Bilingual captions" hidden></ol>
+    <ol class="captions" id="captions" aria-label="Captured notes" hidden></ol>
     <p class="sr-only" role="status" id="announcement"></p>
   </main>
 </body>

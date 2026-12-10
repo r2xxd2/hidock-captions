@@ -36,7 +36,7 @@ private actor Events {
 private func makeTranscriber(events: Events) async throws -> SpeechTranscriber {
     guard SpeechTranscriber.isAvailable,
           let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) else {
-        throw CaptionError("Apple Speech recognition for English is unavailable on this Mac.")
+        throw CaptionError("Apple Speech is unavailable on this Mac.")
     }
     let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
     if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
@@ -204,9 +204,12 @@ private func run(events: Events) async throws {
     case .installed:
         translationMessage = nil
     case .supported:
-        translationMessage = "To enable Russian translation, download English and Russian in macOS System Settings → General → Language & Region → Translation Languages, then restart the caption session."
+        let displayLocale = Locale(identifier: "en")
+        let languages = [english, russian].compactMap { $0.languageCode?.identifier }
+            .map { displayLocale.localizedString(forLanguageCode: $0) ?? $0 }.joined(separator: " and ")
+        translationMessage = "To finish setting up Apple notes, download \(languages) in macOS System Settings → General → Language & Region → Translation Languages, then restart the session."
     default:
-        translationMessage = "Apple Translation for English to Russian is unavailable on this Mac."
+        translationMessage = "Some Apple language features are unavailable on this Mac."
     }
 
     let naturalFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)

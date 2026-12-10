@@ -139,7 +139,7 @@ function addOriginal(id, original, translate = true) {
   russian.className = "translation";
   russian.lang = "ru";
   russian.dataset.state = "pending";
-  russian.textContent = "Перевод…";
+  russian.textContent = "…";
   russian.hidden = !translate;
   row.append(english, russian);
   pairs.set(id, { english, russian });
@@ -161,7 +161,7 @@ function addTranslation(id, translated) {
     } else {
       pair.russian.dataset.state = "failed";
     }
-    pair.russian.textContent = translated || "Не удалось перевести предложение.";
+    pair.russian.textContent = translated || "Не удалось дополнить заметку.";
   });
   if (translated) byId("announcement").textContent = translated;
 }
@@ -293,7 +293,7 @@ async function finish(current, error = "") {
     const timer = setTimeout(() => socket.close(), 25_000);
     await closed;
     clearTimeout(timer);
-    if (!current.done) error ||= current.error || "The session ended before the last translation finished.";
+    if (!current.done) error ||= current.error || "The session ended before the final notes were ready.";
   }
 
   showPartial("");

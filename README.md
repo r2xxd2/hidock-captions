@@ -1,4 +1,4 @@
-# HiDock Captions
+# HiDock Notes
 
 A local browser app for live English captions with a Russian translation under each sentence. Use a HiDock H1E over USB or the Mac’s default microphone.
 
@@ -16,7 +16,7 @@ Open [localhost:7310](http://localhost:7310). The server listens on the loopback
 
 ## Choose an AI model
 
-HiDock Captions supports two providers for English speech and Russian translation. Choose **Apple · on this Mac** or **Soniox v6 · cloud** under **Settings → AI model** before you click **Start**.
+HiDock Notes supports two providers for English speech and Russian translation. Choose **Apple · on this Mac** or **Soniox v6 · cloud** under **Settings → AI model** before you click **Start**.
 
 ### Apple
 

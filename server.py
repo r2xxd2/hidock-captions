@@ -1,4 +1,4 @@
-"""Loopback server for live English captions and Russian translation."""
+"""HiDock Notes server for live English captions and Russian translation."""
 
 import argparse
 import asyncio
@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 ENGINE_SOURCE = ROOT / "apple_speech.swift"
 ENGINE = ROOT / ".build" / "apple-speech"
-LOG = logging.getLogger("hidock-captions")
+LOG = logging.getLogger("hidock-notes")
 ALLOWED_HOSTS = ("127.0.0.1", "localhost")
 MAX_AUDIO_BYTES = 16_000  # 500 ms of mono PCM16LE
 SONIOX_KEYCHAIN = SonioxKeychain()
@@ -98,9 +98,9 @@ async def soniox_key(request: Request):
 
     state = request.app.state
     if request.headers.get("host") not in {f"{host}:{state.port}" for host in ALLOWED_HOSTS}:
-        return reply({"message": "Use the local HiDock Captions page."}, 403)
+        return reply({"message": "Use the local HiDock Notes page."}, 403)
     if request.method in ("PUT", "DELETE") and not is_local_origin(request):
-        return reply({"message": "Use the local HiDock Captions page."}, 403)
+        return reply({"message": "Use the local HiDock Notes page."}, 403)
     if request.method == "PUT":
         body = bytearray()
         async for chunk in request.stream():
@@ -129,7 +129,7 @@ async def recording_mp3(request: Request):
     if not is_local_origin(request) or request.headers.get("host") not in {
         f"{host}:{state.port}" for host in ALLOWED_HOSTS
     }:
-        return JSONResponse({"message": "Use the local HiDock Captions page."}, status_code=403)
+        return JSONResponse({"message": "Use the local HiDock Notes page."}, status_code=403)
     recording = state.recording
     if recording is None or recording.id != request.path_params["recording_id"]:
         return JSONResponse({"message": "This audio session is no longer available."}, status_code=404)

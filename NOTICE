@@ -2,4 +2,4 @@ The HiDock Jensen USB framing, realtime command constants, and PCM layout in
 static/hidock.js are based on HiDock Next 2.0 by Sebastian Geraldes, MIT licensed.
 Reference: https://github.com/sgeraldes/hidock-next-2/tree/74356cd053e2aa744e933cb18ab87ecb390c2f1a/packages/jensen-protocol
 
-HiDock Captions is an independent project and is not affiliated with HiDock.
+HiDock Notes is an independent project and is not affiliated with HiDock.

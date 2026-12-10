@@ -35,6 +35,7 @@ def check_status(status):
 
 
 class SonioxKeychain:
+    # Reuse credentials written under the original service name.
     def __init__(self, service="HiDock Captions"):
         self.item = {
             kSecClass: kSecClassGenericPassword,

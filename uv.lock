@@ -40,7 +40,7 @@ wheels = [
 ]
 
 [[package]]
-name = "hidock-captions"
+name = "hidock-notes"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

@@ -105,6 +105,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .error, .notice { margin: 0 0 10px; font-size: 13px; }
 .error { color: #ffaaa5; }
 .notice, .draft { color: var(--muted); }
+.draft { overflow-anchor: none; }
 .sample { margin-left: -8px; font-size: 13px; }
 .captions {
   display: grid;

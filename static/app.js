@@ -98,13 +98,6 @@ function showNotice(message = "") {
   byId("notice").hidden = !message;
 }
 
-function followTail(update) {
-  const distance = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight);
-  const follow = distance < 140;
-  update();
-  if (follow) window.scrollTo(0, document.documentElement.scrollHeight);
-}
-
 function clearCaptions() {
   pairs.clear();
   draft.textContent = "";
@@ -113,15 +106,14 @@ function clearCaptions() {
   captions.hidden = true;
   sample.hidden = false;
   copy.hidden = true;
+  window.scrollTo(0, 0);
 }
 
 function showPartial(text) {
-  followTail(() => {
-    draft.textContent = text;
-    draft.hidden = !text;
-    captions.hidden = !text && !pairs.size;
-    sample.hidden = !captions.hidden;
-  });
+  draft.textContent = text;
+  draft.hidden = !text;
+  captions.hidden = !text && !pairs.size;
+  sample.hidden = !captions.hidden;
 }
 
 function addOriginal(id, original, translate = true) {
@@ -137,26 +129,22 @@ function addOriginal(id, original, translate = true) {
   russian.hidden = !translate;
   row.append(english, russian);
   pairs.set(id, { english, russian });
-  followTail(() => {
-    captions.insertBefore(row, draft);
-    captions.hidden = false;
-    sample.hidden = true;
-    copy.hidden = false;
-  });
+  draft.after(row);
+  captions.hidden = false;
+  sample.hidden = true;
+  copy.hidden = false;
   byId("announcement").textContent = original;
 }
 
 function addTranslation(id, translated) {
   const pair = pairs.get(id);
   if (!pair) return;
-  followTail(() => {
-    if (translated) {
-      delete pair.russian.dataset.state;
-    } else {
-      pair.russian.dataset.state = "failed";
-    }
-    pair.russian.textContent = translated || "Не удалось перевести предложение.";
-  });
+  if (translated) {
+    delete pair.russian.dataset.state;
+  } else {
+    pair.russian.dataset.state = "failed";
+  }
+  pair.russian.textContent = translated || "Не удалось перевести предложение.";
   if (translated) byId("announcement").textContent = translated;
 }
 
